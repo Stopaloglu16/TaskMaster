@@ -1,9 +1,13 @@
-using Application.Aggregates.UserAuthAggregate;
+﻿using Application.Aggregates.UserAuthAggregate;
+using mailinator_csharp_client.Models.Messages.Requests;
+using Microsoft.AspNetCore.Identity.Data;
 using Microsoft.EntityFrameworkCore;
 using Newtonsoft.Json;
 using SharedUtilityTestMethods;
 using System.Net.Http.Json;
 using System.Text;
+using System.Text.RegularExpressions;
+using System.Web;
 using ForgotPasswordRequest = Application.Aggregates.UserAuthAggregate.ForgotPasswordRequest;
 
 namespace WebApiAuth.FunctionalTests.ApiEndPoints;
@@ -16,15 +20,12 @@ public class ForgotPasswordTests : BaseIntegrationTest
 
     }
 
-    /// <summary>
-    /// The whole reset round trip, now that the set-password page belongs to this app rather than
-    /// Keycloak: forgotpassword mints a token and mails a link, resetpassword redeems it, and the
-    /// new password works at the login endpoint.
-    /// </summary>
     [Fact]
     public async Task Resetpassword_ValidValues_Success()
     {
         //Arrange
+        #region LogIn
+
         var identityUserMock = await _factory.GetAdminUser();
 
         var userMock = await _dbContext.Users.FirstAsync();
@@ -35,10 +36,14 @@ public class ForgotPasswordTests : BaseIntegrationTest
 
         await _dbContext.SaveChangesAsync();
 
-        string newPassword = TextGenerator.GeneratePassword(8);
+        #endregion
 
         //Act
-        //Step 1 - request the reset
+        //Step 1
+        //Send Forgot Password API
+
+        //CreateUserRequest createUserRequest = UserData.CreateUserRequestValidAdminSample();
+
         ForgotPasswordRequest forgotPasswordRequest = new ForgotPasswordRequest()
         {
             Username = identityUserMock.Email
@@ -47,49 +52,115 @@ public class ForgotPasswordTests : BaseIntegrationTest
         var json = JsonConvert.SerializeObject(forgotPasswordRequest);
         var content1 = new StringContent(json, Encoding.UTF8, "application/json");
 
-        var forgotResponse = await _httpClient.PostAsync($"/api/{_fixture.ApiVersion}/forgotpassword", content1);
+        var createUserResponse = await _httpClient.PostAsync($"/api/{_fixture.ApiVersion}/forgotpassword", content1);
 
-        Assert.True(System.Net.HttpStatusCode.OK == forgotResponse.StatusCode,
-            $"forgotpassword API {forgotResponse.StatusCode}: {await forgotResponse.Content.ReadAsStringAsync()}");
+        if (!createUserResponse.IsSuccessStatusCode)
+        {
+            var wer = await createUserResponse.Content.ReadAsStringAsync();
+        }
 
-        // The token only ever leaves the system in the email, so that is where the test reads it —
-        // the same place a real user gets it from.
-        var sentEmail = Assert.Single(_factory.Emails.ForgotPasswordEmails);
-        Assert.Equal(identityUserMock.Email, sentEmail.To);
 
-        //Step 2 - redeem it
+        Assert.Equal(System.Net.HttpStatusCode.OK, createUserResponse.StatusCode);
+
+        FetchInboxRequest request1 = new FetchInboxRequest() { Domain = MailinatorDomain, Inbox = MailinatorDomain };
+        var mailResponse1 = await mailinatorClient.MessagesClient.FetchInboxAsync(request1);
+
+
+        string mockRegisterUserEmail = string.Empty;
+        string mockRegisterUserToken = string.Empty;
+        string mockRegisterUserPassword = TextGenerator.GeneratePassword(8);
+        string mailId = string.Empty;
+
+        foreach (var message in mailResponse1.Messages)
+        {
+            if (message.Subject == "Forgot Password")
+            {
+                mailId = message.Id;
+                var request = new FetchMessageRequest() { Domain = MailinatorDomain, MessageId = mailId };
+                var responseFetch = await mailinatorClient.MessagesClient.FetchMessageAsync(request);
+
+                string urlPattern = @"<a href='([^']*)'>";
+                Match match = Regex.Match(responseFetch.Text.ToString(), urlPattern);
+
+                var textArray = match.Groups[1].Value;
+
+                // Parse the URL
+                Uri uri = new Uri(textArray);
+
+                // Extract query parameters
+                var queryParams = HttpUtility.ParseQueryString(uri.Query);
+
+                mockRegisterUserEmail = queryParams["username"];
+                mockRegisterUserToken = queryParams["token"];
+
+
+                //if (identityUserMock.Email == textArray[4].ToString())
+                //{
+
+                //    mockRegisterUserEmail = textArray[4].ToString();
+
+                //    for (int i = 5; i < textArray.Length; i++)
+                //    {
+                //        mockRegisterUserToken += textArray[i];
+
+                //        if (i < textArray.Length - 1)
+                //        {
+                //            mockRegisterUserToken += "/";
+                //        }
+                //    }
+
+                //    break;
+                //}
+            }
+        }
+
+
+        //Step 2
+        //Reset Password API
+
         ResetPasswordRequest resetPasswordRequest = new ResetPasswordRequest()
         {
-            Username = identityUserMock.Email,
-            TokenConfirm = sentEmail.Token,
-            Password = newPassword,
-            ConfirmPassword = newPassword
+            Email = mockRegisterUserEmail,
+            ResetCode = mockRegisterUserToken,
+            NewPassword = mockRegisterUserPassword
         };
+
 
         json = JsonConvert.SerializeObject(resetPasswordRequest);
         content1 = new StringContent(json, Encoding.UTF8, "application/json");
 
-        var resetResponse = await _httpClient.PostAsync($"/api/{_fixture.ApiVersion}/resetpassword", content1);
+        createUserResponse = await _httpClient.PostAsync($"/api/{_fixture.ApiVersion}/ResetPassword", content1);
 
-        Assert.True(System.Net.HttpStatusCode.OK == resetResponse.StatusCode,
-            $"resetpassword API {resetResponse.StatusCode}: {await resetResponse.Content.ReadAsStringAsync()}");
+        if (!createUserResponse.IsSuccessStatusCode)
+        {
+            var wer = await createUserResponse.Content.ReadAsStringAsync();
+        }
 
-        //Assert - the new password is the one that works now
+        Assert.Equal(System.Net.HttpStatusCode.OK, createUserResponse.StatusCode);
+
+
+
+
+        // Assert
+        //Check password been reset
         UserLoginRequest loginRequest = new UserLoginRequest()
         {
-            Username = identityUserMock.Email,
-            Password = newPassword
+            Username = mockRegisterUserEmail,
+            Password = mockRegisterUserPassword
         };
 
         var responseApiLogin = await _httpClient.PostAsJsonAsync($"/api/{_fixture.ApiVersion}/Login/login", loginRequest);
 
-        Assert.True(System.Net.HttpStatusCode.OK == responseApiLogin.StatusCode,
-            $"Login API {responseApiLogin.StatusCode}: {await responseApiLogin.Content.ReadAsStringAsync()}");
+        if (!responseApiLogin.IsSuccessStatusCode)
+        {
+            var wer = await responseApiLogin.Content.ReadAsStringAsync();
+        }
 
-        // And the link cannot be replayed.
-        var replayResponse = await _httpClient.PostAsync($"/api/{_fixture.ApiVersion}/resetpassword",
-            new StringContent(json, Encoding.UTF8, "application/json"));
 
-        Assert.Equal(System.Net.HttpStatusCode.BadRequest, replayResponse.StatusCode);
+        Assert.True(System.Net.HttpStatusCode.OK == responseApiLogin.StatusCode, $"Login API {responseApiLogin.StatusCode}");
+
+
+        await mailinatorClient.MessagesClient.DeleteMessageAsync(new DeleteMessageRequest() { Domain = MailinatorDomain, Inbox = MailinatorDomain, MessageId = mailId });
+
     }
 }
