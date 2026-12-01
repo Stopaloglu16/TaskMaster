@@ -7,7 +7,7 @@ description: Launch TaskMaster locally via the .NET Aspire AppHost and find the 
 
 ## Prerequisite: Docker
 
-The AppHost starts PostgreSQL, RabbitMQ, Keycloak, Redis and Papercut as containers. **Docker Desktop must be running before you start** — without it the AppHost fails with `failed to connect to the docker API at npipe:////./pipe/dockerDesktopLinuxEngine`.
+The AppHost starts PostgreSQL, RabbitMQ, Redis and Papercut as containers. **Docker Desktop must be running before you start** — without it the AppHost fails with `failed to connect to the docker API at npipe:////./pipe/dockerDesktopLinuxEngine`.
 
 ## Start
 
@@ -19,7 +19,7 @@ The dashboard opens automatically (`https` launch profile). Everything else is r
 
 ## What comes up
 
-Containers: `postgres` (+ `postgres-pgadmin`), `rabbitmq` (management plugin), `keycloak`, `redis`, `papercut`.
+Containers: `postgres` (+ `postgres-pgadmin`), `rabbitmq` (management plugin), `redis`, `papercut`.
 Projects: `webapiauth`, `webapi` (+ `scalar` API reference), `websiteapp`, `workerserviceprocess`.
 
 Startup order is wired and matters: **`webapiauth` applies the domain and identity migrations and seeds data**, so `webapi` and `workerserviceprocess` `WaitFor` it. `webapi` applies the TickerQ migration itself.
@@ -51,8 +51,6 @@ Migrations then reapply from scratch on the next run.
 
 ## Known gotchas
 
-- **Keycloak is pinned to host port 8080** so its OIDC issuer URL stays stable across runs. If something else on the machine holds 8080, that resource fails to start.
-- Keycloak currently runs but **authenticates nothing** — the app still uses WebApiAuth's own JWT/ASP.NET Identity stack. `Aspire.Keycloak.Authentication` was deliberately not wired up.
 - RabbitMQ is provisioned and WebApi holds a connection, but `RabbitPublisher`/`RabbitConsumer` in `WebApi/RabbitMq/` stay commented out — they are unfinished drafts with real bugs. The saga uses its own messaging engine, not those.
 - If startup throws `42P01: relation "ticker.CronTickers" does not exist`, TickerQ's migration has not been applied — see the `add-migration` skill.
 

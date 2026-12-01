@@ -17,12 +17,6 @@ var rabbitmq = builder.AddRabbitMQ("rabbitmq")
                       .WithDataVolume()
                       .WithManagementPlugin();
 
-// The host port is pinned so the OIDC issuer URL stays stable across runs — a moving port
-// invalidates already-issued token cookies. Admin user is "admin"; the generated password lives in
-// the AppHost user-secrets store under Parameters:keycloak-password.
-var keycloak = builder.AddKeycloak("keycloak", 8080)
-                      .WithDataVolume();
-
 var papercut = builder.AddPapercutSmtp("papercut", 80, 25);
 
 
@@ -42,9 +36,7 @@ var webapi = builder.AddProject<WebApi>("webapi")
     .WithReference(papercut)
     .WaitFor(papercut)
     .WithReference(rabbitmq)
-    .WaitFor(rabbitmq)
-    .WithReference(keycloak)
-    .WaitFor(keycloak);
+    .WaitFor(rabbitmq);
 
 // Add Scalar API Reference
 var scalar = builder.AddScalarApiReference();
@@ -56,9 +48,7 @@ builder.AddProject<WebsiteApp>("websiteapp")
        .WithReference(webapiauth)
        .WaitFor(webapiauth)
        .WithReference(webapi)
-       .WaitFor(webapi)
-       .WithReference(keycloak)
-       .WaitFor(keycloak);
+       .WaitFor(webapi);
 
 
 // The FileJob saga host: outbox relay + the two consumer groups. No WithExplicitStart() any more —
