@@ -1,8 +1,12 @@
-using Application.Aggregates.UserAuthAggregate;
+﻿using Application.Aggregates.UserAuthAggregate;
+using Application.Common.Interfaces;
+using Application.Common.Models;
 using Asp.Versioning;
 using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
-using WebApiAuth.Services;
+using Microsoft.Extensions.Options;
+using ServiceLayer.Users;
 
 namespace WebApiAuth.Controllers
 {
@@ -11,11 +15,24 @@ namespace WebApiAuth.Controllers
     [ApiController]
     public class ForgotPasswordController : ControllerBase
     {
-        private readonly IKeycloakClient _keycloakClient;
+        private IConfiguration _configuration;
+        private readonly UserManager<IdentityUser> _userManager;
+        private readonly AppSettings _appSettings;
+        private readonly IUserService _userService;
+        private readonly IEmailSender _emailSender;
 
-        public ForgotPasswordController(IKeycloakClient keycloakClient)
+        public ForgotPasswordController(
+                         UserManager<IdentityUser> userManager,
+                         IOptions<AppSettings> appSettings,
+                         IConfiguration iConfig,
+                         IUserService userService,
+                         IEmailSender emailSender)
         {
-            _keycloakClient = keycloakClient;
+            _userManager = userManager;
+            _appSettings = appSettings.Value;
+            _configuration = iConfig;
+            _userService = userService;
+            _emailSender = emailSender;
         }
 
 
@@ -24,18 +41,20 @@ namespace WebApiAuth.Controllers
         [ProducesResponseType(typeof(BadRequestResult), 400)]
         public async Task<IActionResult> Post(ForgotPasswordRequest forgotPasswordRequest, CancellationToken cancellationToken)
         {
-            // Keycloak owns the reset token and hosts the set-password page, so there is nothing for
-            // us to generate, store or email. The realm's SMTP settings point at the Papercut
-            // container, so the mail is readable from the Aspire dashboard in development.
-            var user = await _keycloakClient.FindUserByEmailAsync(forgotPasswordRequest.Username, cancellationToken);
+            var aspUser = await _userManager.FindByEmailAsync(forgotPasswordRequest.Username);
 
-            if (user.IsFailure)
+            if (aspUser is null)
                 return BadRequest("User not registered");
 
-            var sent = await _keycloakClient.SendUpdatePasswordEmailAsync(user.Value.Id, cancellationToken);
+            // Generate the password reset token
+            var resetToken = await _userManager.GeneratePasswordResetTokenAsync(aspUser);
 
-            if (!sent.IsSuccess)
-                return BadRequest(sent.Error);
+            var myUser = await _userService.ForgotPassordAsync(forgotPasswordRequest.Username, resetToken);
+
+            if (!myUser.IsSuccess)
+                return BadRequest("User not found");
+
+            await _emailSender.SendForgotPasswordEmailAsync(forgotPasswordRequest.Username, forgotPasswordRequest.Username, resetToken, cancellationToken);
 
             return Ok();
         }

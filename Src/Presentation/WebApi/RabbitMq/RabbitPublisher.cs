@@ -1,74 +1,61 @@
-using RabbitMQ.Client;
+﻿using RabbitMQ.Client;
 using System.Text;
 using System.Text.Json;
 
 namespace WebApi.RabbitMq;
 
-public class RabbitPublisher : IAsyncDisposable
+public class RabbitPublisher : IDisposable
 {
     private readonly IConnection _conn;
-    private readonly SemaphoreSlim _gate = new(1, 1);
-    private IChannel? _channel;
+    private readonly IChannel _channel;
+    private readonly string _queue = "catalogEvents";
 
-    public RabbitPublisher(IConnection conn)
+    private RabbitPublisher(IConnection conn, IChannel channel)
     {
-        _conn = conn ?? throw new ArgumentNullException(nameof(conn));
+        _conn = conn;
+        _channel = channel;
     }
 
-    private async Task<IChannel> GetChannelAsync(CancellationToken cancellationToken)
+    public static async Task<RabbitPublisher> CreateAsync(IConnection conn)
     {
-        if (_channel is { IsOpen: true }) return _channel;
+        if (conn == null)
+            throw new ArgumentNullException(nameof(conn));
 
-        await _gate.WaitAsync(cancellationToken);
-        try
-        {
-            if (_channel is { IsOpen: true }) return _channel;
+        // Create channel using async API
+        var channel = await conn.CreateChannelAsync();
 
-            var channel = await _conn.CreateChannelAsync(cancellationToken: cancellationToken);
+        // Ensure the queue exists (passive = false → declare if missing)
+        await channel.QueueDeclareAsync(
+            queue: "my-queue-name",
+            durable: true,
+            exclusive: false,
+            autoDelete: false,
+            arguments: null
+        );
 
-            // Declare the queue we publish to - same name and durability as the consumer declares.
-            await channel.QueueDeclareAsync(
-                queue: RabbitQueues.TaskListBulk,
-                durable: RabbitQueues.Durable,
-                exclusive: false,
-                autoDelete: false,
-                arguments: null,
-                cancellationToken: cancellationToken);
-
-            _channel = channel;
-            return _channel;
-        }
-        finally
-        {
-            _gate.Release();
-        }
+        return new RabbitPublisher(conn, channel);
     }
 
-    public async Task Publish(TaskListBulkMessage msg, CancellationToken cancellationToken = default)
+    public async Task Publish(ProcessMessage msg)
     {
         if (msg is null) throw new ArgumentNullException(nameof(msg));
 
-        var channel = await GetChannelAsync(cancellationToken);
-
-        var body = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(msg));
-
-        var props = new BasicProperties { Persistent = RabbitQueues.Durable };
-
-        await channel.BasicPublishAsync(
-            exchange: "",
-            routingKey: RabbitQueues.TaskListBulk,
-            mandatory: false,
-            basicProperties: props,
-            body: body,
-            cancellationToken: cancellationToken);
+        try
+        {
+            var body = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(msg));
+            // new API expects RabbitMQ.Client.BasicProperties (class) for properties; null is acceptable
+            await _channel.BasicPublishAsync(exchange: "", routingKey: _queue, body: body);
+        }
+        catch (Exception)
+        {
+            // rethrow to preserve stack trace
+            throw;
+        }
     }
 
-    public async ValueTask DisposeAsync()
+    public void Dispose()
     {
-        if (_channel is not null)
-            await _channel.DisposeAsync();
-
-        _gate.Dispose();
-        GC.SuppressFinalize(this);
+        // IChannel implements IDisposable
+        _channel?.Dispose();
     }
 }

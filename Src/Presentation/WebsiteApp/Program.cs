@@ -29,16 +29,12 @@ builder.Services.AddAuthorizationCore();
 //builder.Services.AddAuthentication(); // Registers IAuthenticationService
 
 
-// Points at the Keycloak realm, which actually serves an OIDC discovery document — the previous
-// Authority was WebApiAuth's base URL, which never did. Auth state itself still comes from
-// CustomAuthenticationStateProvider reading the token out of local storage; this handler only
-// matters for anything that authenticates a bearer token server-side.
+//TODO update audienceee!
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 .AddJwtBearer(jwtOptions =>
 {
-    jwtOptions.Authority = builder.Configuration["Keycloak:Authority"];
-    jwtOptions.Audience = builder.Configuration["Keycloak:Audience"];
-    jwtOptions.RequireHttpsMetadata = !builder.Environment.IsDevelopment();
+    jwtOptions.Authority = builder.Configuration["AppSettings:ApiAuthUrl"];
+    jwtOptions.Audience = builder.Configuration["AppSettings:ApiAuthUrl"];
 });
 
 builder.Services.AddAuthorization();

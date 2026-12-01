@@ -128,16 +128,22 @@
                 //if admin
                 var authState = await authenticationStateTask;
                 var user = authState.User;
+                var userTypeClaim = user.FindFirst(ClaimTypes.Role);
 
-                // IsInRole honours the identity's declared RoleClaimType and copes with a token
-                // carrying more than one realm role, which FindFirst(ClaimTypes.Role) did not.
-                if (user.IsInRole(nameof(UserType.AdminUser)))
+                if (userTypeClaim != null)
                 {
-                    NavigationManager.NavigateTo("/home", true);
+                    if (userTypeClaim.Value == nameof(UserType.AdminUser))
+                    {
+                        NavigationManager.NavigateTo("/home", true);
+                    }
+                    else
+                    {
+                        NavigationManager.NavigateTo("/taskmanageruser", true);
+                    }
                 }
                 else
                 {
-                    NavigationManager.NavigateTo("/taskmanageruser", true);
+                    Console.WriteLine("User type claim not found.");
                 }
 
             }

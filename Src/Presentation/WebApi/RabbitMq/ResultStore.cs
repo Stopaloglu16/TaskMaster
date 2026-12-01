@@ -1,22 +1,21 @@
-using Application.Aggregates.TaskListAggregate.Commands.CreateUpdate;
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
 
 namespace WebApi.RabbitMq
 {
     public class ResultStore
     {
-        private readonly ConcurrentDictionary<string, List<CreateTaskListResponse>> _dict = new();
+        private readonly ConcurrentDictionary<string, List<ProcessResult>> _dict = new();
 
         public void EnsureRequest(string requestId) =>
             _dict.TryAdd(requestId, new());
 
-        public void Add(string requestId, IEnumerable<CreateTaskListResponse> results)
+        public void Add(string requestId, ProcessResult result)
         {
-            var list = _dict.GetOrAdd(requestId, _ => new());
-            lock (list) list.AddRange(results);
+            if (_dict.TryGetValue(requestId, out var list))
+                lock (list) list.Add(result);
         }
 
-        public IReadOnlyList<CreateTaskListResponse>? Get(string requestId) =>
+        public IReadOnlyList<ProcessResult>? Get(string requestId) =>
             _dict.TryGetValue(requestId, out var list) ? list : null;
     }
 }
