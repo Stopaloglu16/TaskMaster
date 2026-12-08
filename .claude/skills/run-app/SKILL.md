@@ -20,9 +20,9 @@ The dashboard opens automatically (`https` launch profile). Everything else is r
 ## What comes up
 
 Containers: `postgres` (+ `postgres-pgadmin`), `rabbitmq` (management plugin), `redis`, `papercut`.
-Projects: `webapiauth`, `webapi` (+ `scalar` API reference), `websiteapp`, `workerserviceprocess`.
+Projects: `webapiauth`, `webapi`, `websiteapp`, `workerserviceprocess`.
 
-Startup order is wired and matters: **`webapiauth` applies the domain and identity migrations and seeds data**, so `webapi` and `workerserviceprocess` `WaitFor` it. `webapi` applies the TickerQ migration itself.
+Startup order is wired and matters: **`webapiauth` applies the domain and identity migrations and seeds data**, so `webapi` and `workerserviceprocess` `WaitFor` it.
 
 `workerserviceprocess` is the saga host (outbox relay + the `filejob-saga` and `filejob-worker` consumer groups) and starts with everything else. It no longer polls the database.
 
@@ -30,9 +30,8 @@ Startup order is wired and matters: **`webapiauth` applies the domain and identi
 
 | Need | Go to |
 |---|---|
-| Tables, rows, the `messaging` and `ticker` schemas | pgAdmin (`postgres-pgadmin` resource) |
+| Tables, rows, the `messaging` schema | pgAdmin (`postgres-pgadmin` resource) |
 | Queues, dead-letters, message counts | RabbitMQ management UI (`rabbitmq` resource) |
-| API surface, try an endpoint | Scalar (`scalar` resource) |
 | Emails the app "sent" | Papercut (`papercut` resource) |
 | Logs, traces, metrics | Aspire dashboard itself |
 
@@ -52,7 +51,6 @@ Migrations then reapply from scratch on the next run.
 ## Known gotchas
 
 - RabbitMQ is provisioned and WebApi holds a connection, but `RabbitPublisher`/`RabbitConsumer` in `WebApi/RabbitMq/` stay commented out — they are unfinished drafts with real bugs. The saga uses its own messaging engine, not those.
-- If startup throws `42P01: relation "ticker.CronTickers" does not exist`, TickerQ's migration has not been applied — see the `add-migration` skill.
 
 ## Just building or testing
 

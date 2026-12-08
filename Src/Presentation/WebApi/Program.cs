@@ -3,9 +3,6 @@ using Asp.Versioning.ApiExplorer;
 using Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using Serilog;
-using TickerQ.DependencyInjection;
-using TickerQ.EntityFrameworkCore.DbContextFactory;
-using TickerQ.EntityFrameworkCore.DependencyInjection;
 using WebApi.Apis;
 using WebApi.Extensions;
 using WebApi.Middlewares;
@@ -81,28 +78,6 @@ builder.Services.AddSingleton<ResultStore>();
 //builder.Services.AddHostedService<RabbitConsumer>();
 
 
-// TickerQ builds its own DbContextOptions, so it reads the Aspire-injected
-// connection string directly rather than going through AddNpgsqlDbContext.
-var sqlCon = configuration.GetConnectionString("taskmasterdb");
-
-//"/tickerq-dashboard"
-builder.Services.AddTickerQ(options =>
-{
-    options.AddOperationalStore(efOptions =>
-    {
-        //efOptions.SetDbContextPoolSize(34);
-
-        efOptions.UseTickerQDbContext<TickerQDbContext>(optionsBuilder =>
-        {
-            optionsBuilder.UseNpgsql(sqlCon,
-                cfg =>
-                {
-                    cfg.MigrationsAssembly("WebApi");
-                    cfg.EnableRetryOnFailure(3);
-                });
-        }, schema: "ticker");
-    });
-});
 
 
 // Enable middleware to serve generated Swagger as a JSON endpoint.
@@ -145,31 +120,6 @@ builder.Host.UseSerilog();
 
 
 var app = builder.Build();
-
-// Apply the TickerQ migrations (schema "ticker"). WebApi owns them — see
-// MigrationsAssembly("WebApi") above — and WebApiAuth cannot: it has no TickerQ reference.
-using (var scope = app.Services.CreateScope())
-{
-    var services = scope.ServiceProvider;
-    var logger = services.GetRequiredService<ILoggerFactory>().CreateLogger("Migrations");
-
-    try
-    {
-        // UseTickerQDbContext registers a pooled factory; the context it hands back is ours to dispose.
-        var tickerDbFactory = services.GetService<IDbContextFactory<TickerQDbContext>>();
-
-        if (tickerDbFactory != null)
-        {
-            await using var tickerDb = await tickerDbFactory.CreateDbContextAsync();
-            await tickerDb.Database.MigrateAsync();
-        }
-    }
-    catch (Exception ex)
-    {
-        logger.LogError(ex, "An error occurred while migrating the TickerQ database.");
-        throw;
-    }
-}
 
 app.MapDefaultEndpoints();
 
@@ -250,7 +200,6 @@ advancedSearch.AdvancedSearchApiV1().RequireAuthorization();
 
 
 app.MapHub<TaskProgressHub>("processHub");
-app.MapHub<TaskProgressHub>("processTickerQ");
 
 
 // Global error handling
@@ -263,7 +212,6 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 
-app.UseTickerQ();
 
 app.UseHttpsRedirection();
 

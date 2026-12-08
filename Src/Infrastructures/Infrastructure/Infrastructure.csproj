@@ -3,11 +3,11 @@
         <PackageReference Include="MailinatorApiClient" />
         <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" />
         <PackageReference Include="Aspire.Npgsql.EntityFrameworkCore.PostgreSQL" />
+        <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
         <PackageReference Include="Microsoft.EntityFrameworkCore.Tools">
             <PrivateAssets>all</PrivateAssets>
             <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
         </PackageReference>
-        <PackageReference Include="TickerQ.EntityFrameworkCore" />
         <!-- The messaging engine's RabbitMQ transport. -->
         <PackageReference Include="Aspire.RabbitMQ.Client" />
         <PackageReference Include="Microsoft.Extensions.Hosting" />

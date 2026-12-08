@@ -10,7 +10,6 @@ using Microsoft.Extensions.Hosting;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Reflection.Emit;
-using TickerQ.EntityFrameworkCore.Configurations;
 
 namespace Infrastructure.Data;
 

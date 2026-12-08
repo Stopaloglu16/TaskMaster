@@ -75,4 +75,4 @@ DataAnnotations on the request records in `Application/Aggregates/<X>Aggregate/C
 
 Don't block the request. Start a saga and return `202 Accepted` with a status URL — `StartFileJobSaga` in `FileJobUploadApi.cs` is the pattern: write the state change and the first outbox row in one transaction, return immediately, let the worker do the rest. See the `add-saga-step` skill.
 
-For anything that needs progress reporting, SignalR hubs are already mapped (`/processHub`, `/processTickerQ`, `/notifications`).
+For anything that needs progress reporting, SignalR hubs are already mapped (`/processHub`, `/notifications`).

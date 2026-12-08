@@ -23,6 +23,3 @@ dotnet ef migrations add InitialCreate --context Infrastructure.Data.Application
 dotnet ef migrations add InitialWebIdCreate --context Infrastructure.Data.WebIdentityContext --project Src\Infrastructures\Infrastructure.PostgresMigrations --startup-project Src\Presentation\WebApiAuth -o Migrations
 
 
-TickerQ Db (migrations live in the WebApi project, schema "ticker")
-Add-Migration InitialTickerq -Context TickerQDbContext
-Update-Database -context TickerQDbContext

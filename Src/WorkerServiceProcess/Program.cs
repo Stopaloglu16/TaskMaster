@@ -4,6 +4,7 @@ using Infrastructure.Data;
 using Infrastructure.Messaging;
 using Infrastructure.Repositories;
 using Microsoft.EntityFrameworkCore;
+using OpenTelemetry.Metrics;
 using ServiceLayer.FileJobs;
 using ServiceLayer.FileJobs.Saga;
 using ServiceLayer.Users;
@@ -12,6 +13,14 @@ using WorkerServiceProcess;
 var builder = Host.CreateApplicationBuilder(args);
 
 builder.AddServiceDefaults();
+
+// The worker defines no metrics of its own; the framework meters AddServiceDefaults enables (runtime,
+// EF Core, ASP.NET, HTTP) are just noise out here, so drop them for this host only.
+builder.Services.ConfigureOpenTelemetryMeterProvider(metrics => metrics.AddView(
+    instrument => instrument.Meter.Name.StartsWith("Microsoft.", StringComparison.Ordinal)
+        || instrument.Meter.Name.StartsWith("System.", StringComparison.Ordinal)
+            ? MetricStreamConfiguration.Drop
+            : null));
 
 // Audit stamping needs a user. There is no HttpContext out here, so attribute the saga's writes to
 // the system rather than leaving ICurrentUserService unregistered — which is what silently skipped

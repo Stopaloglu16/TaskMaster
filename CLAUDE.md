@@ -4,13 +4,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Overview
 
-TaskMaster is a .NET 10 / Blazor Server todo-list app built on a Clean Architecture layout and orchestrated with .NET Aspire. Three user types (Admin, Task User, Read only); a `TaskList` has a due date and owns `TaskItem`s.
+TaskMaster is a .NET 11 / Blazor Server todo-list app built on a Clean Architecture layout and orchestrated with .NET Aspire. Three user types (Admin, Task User, Read only); a `TaskList` has a due date and owns `TaskItem`s.
 
 **Step-by-step procedures live in `.claude/skills/`, not here** — `add-migration`, `add-saga-step`, `debug-saga`, `run-app`, `add-endpoint`. They load only when the matching task comes up, so they carry the detail (commands, review checklists, known traps) that this file has to stay short enough to omit. Keep orientation here and procedure there; when they disagree, the skill is the one to fix.
 
 ## Build, run, test
 
-Everything targets `net10.0` via `Directory.Build.props`; **all** NuGet versions are pinned centrally in `Directory.Packages.props` (`ManagePackageVersionsCentrally`), so add a `<PackageVersion>` there and reference the package without a version in the `.csproj`.
+Everything targets `net11.0` via `Directory.Build.props`; **all** NuGet versions are pinned centrally in `Directory.Packages.props` (`ManagePackageVersionsCentrally`), so add a `<PackageVersion>` there and reference the package without a version in the `.csproj`.
 
 ```powershell
 dotnet build TaskMaster.sln
@@ -37,7 +37,7 @@ Test-project characteristics worth knowing before running them:
 
 ## EF Core migrations
 
-PostgreSQL is the only provider. Domain and Identity migrations live in `Infrastructure.PostgresMigrations` (the former `ApplicationDb` subfolder split is kept). There are three DbContexts: `ApplicationDbContext` (domain), `WebIdentityContext` (ASP.NET Identity), and `TickerQDbContext` (migrations for it live in the `WebApi` project, schema `ticker`). **Migrations apply automatically at startup**, each context by the service that owns it: `WebApiAuth` runs `MigrateAsync()` for `WebIdentityContext` + `ApplicationDbContext` (plus `SeedData`), which is why everything else `WaitFor`s it in the AppHost; `WebApi` runs it for `TickerQDbContext` right after `builder.Build()`, resolving the context from the pooled `IDbContextFactory<TickerQDbContext>` that `UseTickerQDbContext` registers. All three share `public.__EFMigrationsHistory`. So an entity change needs only `Add-Migration` — the next F5 applies it. See `Docs/EfCoreCommands.txt`; the Package Manager Console form is:
+PostgreSQL is the only provider. Domain and Identity migrations live in `Infrastructure.PostgresMigrations` (the former `ApplicationDb` subfolder split is kept). There are two DbContexts: `ApplicationDbContext` (domain) and `WebIdentityContext` (ASP.NET Identity). **Migrations apply automatically at startup**, each context by the service that owns it: `WebApiAuth` runs `MigrateAsync()` for `WebIdentityContext` + `ApplicationDbContext` (plus `SeedData`), which is why everything else `WaitFor`s it in the AppHost. Both share `public.__EFMigrationsHistory`. So an entity change needs only `Add-Migration` — the next F5 applies it. See `Docs/EfCoreCommands.txt`; the Package Manager Console form is:
 
 ```powershell
 Add-Migration <Name> -Context Infrastructure.Data.ApplicationDbContext -project Src\Infrastructures\Infrastructure.PostgresMigrations -OutputDir Migrations\ApplicationDb
@@ -71,17 +71,17 @@ Five things that are load-bearing — change them and it breaks subtly: the outb
 
 ### Presentation
 
-- **TaskMaster.AppHost** — Aspire orchestration (`Program.cs`): PostgreSQL (`AddPostgres("postgres").WithDataVolume().WithPgAdmin()` + `AddDatabase("taskmasterdb")`), RabbitMQ (`WithDataVolume().WithManagementPlugin()`), Redis, Papercut SMTP (dev mail), WebApi + Scalar API reference, WebApiAuth, WebsiteApp, and `WorkerServiceProcess` (the saga host — it starts with everything else now).
+- **TaskMaster.AppHost** — Aspire orchestration (`Program.cs`): PostgreSQL (`AddPostgres("postgres").WithDataVolume().WithPgAdmin()` + `AddDatabase("taskmasterdb")`), RabbitMQ (`WithDataVolume().WithManagementPlugin()`), Redis, Papercut SMTP (dev mail), WebApi, WebApiAuth, WebsiteApp, and `WorkerServiceProcess` (the saga host — it starts with everything else now).
 - **WorkerServiceProcess** — hosts the FileJob import saga: the outbox relay plus the `filejob-saga` and `filejob-worker` consumer groups. It no longer polls the database.
-- **WebApi** — minimal APIs only. Endpoint groups are static classes in `Apis/*.cs` (`TaskListApiV1()` etc.) mapped in `Program.cs` under `api/v{apiVersion:apiVersion}/…` with `Asp.Versioning` (v1.0 and v2.0; version from URL segment, `api-version` query, or `X-Version` header) and `.RequireAuthorization()`. Also hosts SignalR (`TaskProgressHub` on `/processHub`, `/processTickerQ`, `/notifications`), TickerQ background jobs, an in-process `IBackgroundTaskQueue` + `TaskProcessingWorker`, OpenTelemetry meter `TaskManagerMetrics` / source `TaskManager`, and `UseGlobalExceptionHandler()`. DI wiring for the whole request stack is in `Extensions/Extensions.cs` (`AddApplicationServices`) — register new repositories/services there. `Program.cs` ends with `public partial class Program { }` so `WebApplicationFactory` can find it.
+- **WebApi** — minimal APIs only. Endpoint groups are static classes in `Apis/*.cs` (`TaskListApiV1()` etc.) mapped in `Program.cs` under `api/v{apiVersion:apiVersion}/…` with `Asp.Versioning` (v1.0 and v2.0; version from URL segment, `api-version` query, or `X-Version` header) and `.RequireAuthorization()`. Also hosts SignalR (`TaskProgressHub` on `/processHub`, `/notifications`), an in-process `IBackgroundTaskQueue` + `TaskProcessingWorker`, OpenTelemetry meter `TaskManagerMetrics` / source `TaskManager`, and `UseGlobalExceptionHandler()`. DI wiring for the whole request stack is in `Extensions/Extensions.cs` (`AddApplicationServices`) — register new repositories/services there. `Program.cs` ends with `public partial class Program { }` so `WebApplicationFactory` can find it.
 - **WebApiAuth** — a *separate* controller-based API for identity: register, login/JWT, forgot/reset password. Owns `WebIdentityContext` and ASP.NET Identity config (5 failed attempts → 5-minute lockout) plus `IEmailSender`.
 - **WebsiteApp** — Blazor Server (interactive server components). It never touches EF; it calls the two APIs over `HttpClient` through the generic `WebApiService<TRequest,TResponse>`, using named clients `"DefaultClient"` (standard resilience) and `"LongRunningClient"` (hedging), with the JWT held in Blazored.LocalStorage and surfaced through `CustomAuthenticationStateProvider`. UI uses Radzen.Blazor + `TaskMasterRazorClassLibrary` (toasts, modals).
 - **ServiceDefaults** — shared Aspire defaults: OpenTelemetry, health checks, service discovery, `AddDefaultAuthentication`, `AddDefaultOpenApi`.
 
-Two APIs, three DbContexts, one PostgreSQL database. Nothing reads a connection string from `appsettings`/user secrets any more: the AppHost injects `ConnectionStrings:taskmasterdb` via `WithReference`. `ApplicationDbContext` also takes `ICurrentUserService`, so it cannot be pooled — every service registers it with `AddDbContext(... UseNpgsql ...)` followed by `builder.EnrichNpgsqlDbContext<T>()` rather than Aspire's pooled `AddNpgsqlDbContext`.
+Two APIs, two DbContexts, one PostgreSQL database. Nothing reads a connection string from `appsettings`/user secrets any more: the AppHost injects `ConnectionStrings:taskmasterdb` via `WithReference`. `ApplicationDbContext` also takes `ICurrentUserService`, so it cannot be pooled — every service registers it with `AddDbContext(... UseNpgsql ...)` followed by `builder.EnrichNpgsqlDbContext<T>()` rather than Aspire's pooled `AddNpgsqlDbContext`.
 
 ## Conventions
 
-- Lots of commented-out blocks (RabbitMQ, Swagger, alternative TickerQ/DB wiring) are deliberate history — leave them unless the task is about them.
+- Lots of commented-out blocks (RabbitMQ, Swagger, alternative DB wiring) are deliberate history — leave them unless the task is about them.
 - `.editorconfig` sets block-scoped namespaces as a *silent* suggestion; existing files mix block-scoped and file-scoped. Match the file you're editing.
 - `Docs/DrawC4Diagram` generates the C4 model diagrams; not part of the running app.
