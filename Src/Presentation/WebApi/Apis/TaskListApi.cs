@@ -6,9 +6,6 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using ServiceLayer.TaskLists;
 using ServiceLayer.Users;
-using TickerQ.Utilities;
-using TickerQ.Utilities.Entities;
-using TickerQ.Utilities.Interfaces.Managers;
 using WebApi.Notification;
 using WebApi.RabbitMq;
 
@@ -45,7 +42,6 @@ namespace WebApi.Apis
             group.MapPost("/Bulk", CreateTaskListBulkV2).MapToApiVersion(2.0);
             //group.MapPost("/Bulk1/", CreateTaskListBulkRabbitMq).MapToApiVersion(1.0);
             //group.MapGet("/GetProcessrabbitMq", GetProcessrabbitMq).MapToApiVersion(1.0); 
-            group.MapPost("/BulkTickerQ", CreateTaskListBulkTickerQ).MapToApiVersion(1.0);
 
             group.MapPut("/{id:int}", UpdateTaskList);
             group.MapDelete("/{id:int}", DeleteTaskList);
@@ -219,28 +215,6 @@ namespace WebApi.Apis
         //    return results is null ? Results.NotFound() : Results.Ok(results);
         //}
 
-        public static async Task<IResult> CreateTaskListBulkTickerQ(List<CreateTaskListRequest> items,
-                                                                   ITimeTickerManager<TimeTickerEntity> timeTickerManager,
-                                                                   ICurrentUserService currentUserService,
-                                                                   CancellationToken cancellationToken)
-        {
-            CreateTaskListBulkRequest createTaskListBulkRequest = new CreateTaskListBulkRequest(items, currentUserService.UserId, currentUserService.UserName);
-
-
-            var timerId = await timeTickerManager.AddAsync(new TimeTickerEntity
-            {
-                Function = "ProcessBulkTaskList",
-                ExecutionTime = DateTime.UtcNow.AddSeconds(1),
-                Request = TickerHelper.CreateTickerRequest<CreateTaskListBulkRequest>(createTaskListBulkRequest),
-                Retries = 2,
-                RetryIntervals = new[] { 30, 60, 120 }, // Retry after 30s, 60s, then 2min
-                // Optional batching
-                //BatchParent = Guid.Parse("...."),
-                //BatchRunCondition = BatchRunCondition.OnSuccess
-            });
-
-            return Results.Ok(new { RequestId = timerId.Result.Id });
-        }
 
 
         #endregion

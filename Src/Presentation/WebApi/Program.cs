@@ -3,9 +3,6 @@ using Asp.Versioning.ApiExplorer;
 using Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using Serilog;
-using TickerQ.DependencyInjection;
-using TickerQ.EntityFrameworkCore.DbContextFactory;
-using TickerQ.EntityFrameworkCore.DependencyInjection;
 using WebApi.Apis;
 using WebApi.Extensions;
 using WebApi.Middlewares;
@@ -70,38 +67,17 @@ builder.Services.AddHealthChecks();
 
 
 
-//builder.AddRabbitMQClient("messaging");
+// Registers IConnection for the "rabbitmq" resource wired in the AppHost, plus its health check.
+builder.AddRabbitMQClient("rabbitmq");
 
 builder.Services.AddSingleton<ResultStore>();
+// Still disabled: RabbitPublisher declares "my-queue-name" but publishes to "catalogEvents", and
+// its only ctor is private behind a static async factory, so AddSingleton cannot construct it.
+// RabbitConsumer declares "catalogEvents" then consumes from queue "". Fix those before enabling.
 //builder.Services.AddSingleton<RabbitPublisher>();
 //builder.Services.AddHostedService<RabbitConsumer>();
 
 
-var sqlCon = configuration.GetConnectionString("SqlServerConnection");
-
-//"/tickerq-dashboard"
-builder.Services.AddTickerQ(options =>
-{
-    options.AddOperationalStore(efOptions =>
-    {
-        efOptions.UseTickerQDbContext<TickerQDbContext>(optionsBuilder =>
-        {
-            //optionsBuilder.UseNpgsql(sqlCon,
-            //    cfg =>
-            //    {
-            //        cfg.MigrationsAssembly("WebApi");
-            //        cfg.EnableRetryOnFailure(3);
-            //    });
-
-            optionsBuilder.UseSqlServer(sqlCon,
-                cfg =>
-                {
-                    cfg.MigrationsAssembly("WebApi");
-                    cfg.EnableRetryOnFailure(3);
-                });
-        }, schema: "ticker");
-    });
-});
 
 
 // Enable middleware to serve generated Swagger as a JSON endpoint.
@@ -224,7 +200,6 @@ advancedSearch.AdvancedSearchApiV1().RequireAuthorization();
 
 
 app.MapHub<TaskProgressHub>("processHub");
-app.MapHub<TaskProgressHub>("processTickerQ");
 
 
 // Global error handling
@@ -237,7 +212,6 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 
-app.UseTickerQ();
 
 app.UseHttpsRedirection();
 

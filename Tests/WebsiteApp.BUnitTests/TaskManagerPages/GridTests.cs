@@ -221,20 +221,8 @@ public class GridTests : TestContext
             throw new NotImplementedException();
         }
 
-        public Task<HttpResponseMessage> SaveBulkTickerQAsync(string requestUri, List<SelectListItem> obj, CancellationToken cancellationToken = default, bool requiresAuth = false)
-        {
-            throw new NotImplementedException();
-        }
 
-        public Task<HttpResponseMessage> SaveBulkTickerQAsync(string requestUri, List<TaskListFormRequest> obj, CancellationToken cancellationToken = default, bool requiresAuth = false)
-        {
-            throw new NotImplementedException();
-        }
 
-        public Task<HttpResponseMessage> SaveBulkTickerQAsync(string requestUri, List<TaskListDto> obj, CancellationToken cancellationToken = default, bool requiresAuth = false)
-        {
-            throw new NotImplementedException();
-        }
 
         public Task<HttpResponseMessage> SaveBulkFileJobAsync(string requestUri, int FileJobId, List<SelectListItem> obj, CancellationToken cancellationToken = default, bool requiresAuth = false)
         {
@@ -265,6 +253,7 @@ public class GridTests : TestContext
     public void RadzenGrid_Renders_Correctly()
     {
         JSInterop.SetupVoid("Radzen.preventArrows", _ => true);
+        JSInterop.SetupModule(inv => inv.Identifier.StartsWith("Radzen.create")); // Radzen 13+ gets JS object handles for the grid and its pager
 
         // Arrange
         var mockData = new List<TaskListDto>
@@ -308,6 +297,7 @@ public class GridTests : TestContext
     public void RadzenGrid_MultiPage_Correctly()
     {
         JSInterop.SetupVoid("Radzen.preventArrows", _ => true);
+        JSInterop.SetupModule(inv => inv.Identifier.StartsWith("Radzen.create")); // Radzen 13+ gets JS object handles for the grid and its pager
 
         // Arrange
 

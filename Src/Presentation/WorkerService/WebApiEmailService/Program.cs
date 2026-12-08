@@ -1,6 +1,7 @@
 using System.Net;
 using System.Reflection;
 using Hangfire;
+using Hangfire.PostgreSql;
 using Microsoft.AspNetCore.Http.HttpResults;
 using WebApiEmailService.Services;
 
@@ -16,7 +17,9 @@ builder.Services.AddHangfire(config =>
 {
     config.UseSimpleAssemblyNameTypeSerializer()
     .UseRecommendedSerializerSettings()
-    .UseSqlServerStorage(builder.Configuration.GetConnectionString("SqlServerConnection"));
+    .UsePostgreSqlStorage(options =>
+        options.UseNpgsqlConnection(builder.Configuration.GetConnectionString("taskmasterdb")),
+        new PostgreSqlStorageOptions { SchemaName = "hangfire" });
 });
 
 builder.Services.AddHangfireServer();

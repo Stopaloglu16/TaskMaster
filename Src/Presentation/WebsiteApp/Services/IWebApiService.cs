@@ -16,7 +16,6 @@ public interface IWebApiService<TRequest, TResponse>
     Task<HttpResponseMessage> SaveBulkAsync(string requestUri, List<TRequest> obj, CancellationToken cancellationToken = default, bool requiresAuth = false);
     Task<HttpResponseMessage> SaveBulkRabbitMqAsync(string requestUri, List<TRequest> obj, CancellationToken cancellationToken = default, bool requiresAuth = false);
 
-    Task<HttpResponseMessage> SaveBulkTickerQAsync(string requestUri, List<TRequest> obj, CancellationToken cancellationToken = default, bool requiresAuth = false);
 
     Task<HttpResponseMessage> SaveBulkFileJobAsync(string requestUri, int FileJobId, List<TRequest> obj, CancellationToken cancellationToken = default, bool requiresAuth = false);
 

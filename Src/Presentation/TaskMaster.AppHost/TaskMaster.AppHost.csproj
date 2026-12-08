@@ -1,24 +1,18 @@
-﻿<Project Sdk="Aspire.AppHost.Sdk/13.1.0">
+﻿<Project Sdk="Aspire.AppHost.Sdk/17.0.0">
 	
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <IsAspireHost>true</IsAspireHost>
+    <NoWarn>$(NoWarn);ASPIREDOTNETPROJECT001</NoWarn>
     <UserSecretsId>8e3c181d-62e4-447b-bc42-34cf12a11b96</UserSecretsId>
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Aspire.Hosting.Dotnet" />
     <PackageReference Include="Aspire.Hosting.Redis" />
+    <PackageReference Include="Aspire.Hosting.PostgreSQL" />
     <PackageReference Include="Aspire.Hosting.RabbitMQ" />
     <PackageReference Include="CommunityToolkit.Aspire.Hosting.PapercutSmtp" />
-    <PackageReference Include="Scalar.Aspire" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <ProjectReference Include="..\..\WorkerServiceProcess\WorkerServiceProcess.csproj" />
-    <ProjectReference Include="..\WebApiAuth\WebApiAuth.csproj" />
-    <ProjectReference Include="..\WebApi\WebApi.csproj" />
-    <ProjectReference Include="..\WebsiteApp\WebsiteApp.csproj" />
-    <ProjectReference Include="..\WorkerService\WebApiEmailService\WebApiEmailService.csproj" />
   </ItemGroup>
 
 </Project>
